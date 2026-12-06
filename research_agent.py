@@ -2,12 +2,18 @@ from ddgs import DDGS
 from pathlib import Path
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import StateGraph, MessagesState, START
+from langgraph.prebuilt import ToolNode, tools_condition
 
 
 
 def web_search(query: str) -> str:
     """Search the web and return top 3 results."""
-    results = DDGS().text(query, max_results=3)
+    try:
+        results = DDGS().text(query, max_results=3)
+    except Exception as e:
+        return f"Search failed ({e}). Try simpler keywords."
+
     lines = []
     for r in results:
         lines.append(f"- {r['title']}: {r['body']} ({r['href']})")
@@ -23,4 +29,17 @@ load_dotenv()
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
 llm_with_tools = llm.bind_tools([web_search, save_report])
 
-print(llm_with_tools.invoke("Search the web for solid state batteries").tool_calls)
+def agent_node(state: MessagesState):
+    return {"messages": [llm_with_tools.invoke(state["messages"])]}
+
+graph = StateGraph(MessagesState)
+graph.add_node("agent", agent_node)
+graph.add_node("tools", ToolNode([web_search, save_report]))
+graph.add_edge(START, "agent")
+graph.add_conditional_edges("agent", tools_condition)
+graph.add_edge("tools", "agent")
+app = graph.compile()
+topic = input("Enter a research topic: ")
+prompt = f"Research '{topic}' using 2 web searches, then save a clean Markdown report to 'report.md'."
+result = app.invoke({"messages": [("user", prompt)]})
+print(result["messages"][-1].content)
