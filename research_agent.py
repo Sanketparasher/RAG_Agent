@@ -1,5 +1,9 @@
 from ddgs import DDGS
 from pathlib import Path
+from dotenv import load_dotenv
+from langchain_google_genai import ChatGoogleGenerativeAI
+
+
 
 def web_search(query: str) -> str:
     """Search the web and return top 3 results."""
@@ -15,4 +19,8 @@ def save_report(filename: str, content: str) -> str:
     Path(safe_name).write_text(content, encoding="utf-8")
     return f"Report saved to {safe_name}."
 
-print(save_report("test_report.md", "# Test Report\nIt works!"))
+load_dotenv()
+llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
+llm_with_tools = llm.bind_tools([web_search, save_report])
+
+print(llm_with_tools.invoke("Search the web for solid state batteries").tool_calls)
